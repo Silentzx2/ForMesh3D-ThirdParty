@@ -338,7 +338,7 @@ class Direct3DS2Pipeline(object):
                                 self.sparse_image_encoder, self.sparse_scheduler_512, 
                                 generator=generator, mode='sparse512', 
                                 mc_threshold=mc_threshold, latent_index=latent_index, 
-                                remove_interior=True, **sparse_512_sampler_params)[0]
+                                remove_interior=remove_interior, **sparse_512_sampler_params)[0]
 
         if sdf_resolution == 1024:
             del latent_index
