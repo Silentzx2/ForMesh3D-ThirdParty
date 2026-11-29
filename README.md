@@ -8,10 +8,11 @@ It is a **source-code repository**, not a model-weight store, Python environment
 
 ## 1. Upstream Model Inventory & License Map
 
-The repository vendors 14 top-level model-source directories covering 16 adapter/feature integrations in ForMesh3D:
+The repository vendors 15 top-level model-source directories covering 17 adapter/feature integrations in ForMesh3D:
 
 | Directory | Model Name | Primary Task | Upstream Author | Upstream License | Weights Directory (`backend/pretrained/`) | Status in ForMesh3D |
 |---|---|---|---|:---:|---|:---:|
+| `Direct3D-S2/` | Direct3D-S2 | Gigascale Sparse-SDF Image-to-3D | DreamTechAI / Neural4D | **MIT** | `Direct3D-S2/` | Vendored (NeurIPS 2025); raw SDF mesh only |
 | `Hunyuan3D-2.1/` | Hunyuan3D 2.1 | Shape & PBR Texture | Tencent Hunyuan | **Tencent Community** | `tencent/Hunyuan3D-2.1/` | **VERIFIED PASS / LOCKED** (935k faces, 16.1MB GLB) |
 | `hunyuan3d-2/` | Hunyuan3D DiT Mini | Fast Shape Gen | Tencent Hunyuan | **Tencent Community** | `tencent/Hunyuan3D-2mini/` | **VERIFIED PASS / LOCKED** (758k faces, 13.0MB GLB) |
 | `Paint3D/` | Paint3D | PBR Mesh Texture | OpenTexture Team | **Apache 2.0** | `Paint3D/` | Centralized texturing stage (1K/2K atlas) |

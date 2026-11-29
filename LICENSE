@@ -1,6 +1,6 @@
 # Upstream Model Licenses & Legal Directory
 
-This document details the licensing terms, upstream repositories, copyright holders, and usage conditions for all 14 third-party model source trees vendored in `backend/thirdparty/`.
+This document details the licensing terms, upstream repositories, copyright holders, and usage conditions for all 15 third-party model source trees vendored in `backend/thirdparty/`.
 
 ---
 
@@ -8,6 +8,7 @@ This document details the licensing terms, upstream repositories, copyright hold
 
 | Subdirectory | Model Name | Primary Task | Upstream Authors | Upstream Repository | License Type | Commercial Usable? |
 |---|---|---|---|---|:---:|:---:|
+| `Direct3D-S2/` | Direct3D-S2 | Gigascale Sparse-SDF Image-to-3D | DreamTechAI / Neural4D | [DreamTechAI/Direct3D-S2](https://github.com/DreamTechAI/Direct3D-S2) | **MIT** | Yes |
 | `Hunyuan3D-2.1/` | Hunyuan3D-2.1 | Shape & PBR Texture | Tencent Hunyuan | [Tencent-Hunyuan/Hunyuan3D-2.1](https://github.com/Tencent-Hunyuan/Hunyuan3D-2.1) | **Tencent Community** | Conditional (MAU limits) |
 | `hunyuan3d-2/` | Hunyuan3D DiT Mini | Fast Shape Gen | Tencent Hunyuan | [Tencent-Hunyuan/Hunyuan3D-2](https://github.com/Tencent-Hunyuan/Hunyuan3D-2) | **Tencent Community** | Conditional (MAU limits) |
 | `Paint3D/` | Paint3D | PBR Mesh Texture | OpenTexture Team | [OpenTexture/Paint3D](https://github.com/OpenTexture/Paint3D) | **Apache 2.0** | Yes |
@@ -24,6 +25,11 @@ This document details the licensing terms, upstream repositories, copyright hold
 ---
 
 ## Detailed Model License Analysis
+
+### 1. Direct3D-S2 (`Direct3D-S2/`)
+- **License**: MIT License
+- **File**: [`Direct3D-S2/LICENSE.txt`](Direct3D-S2/LICENSE.txt)
+- **Summary**: Permissive MIT license (Copyright © 2025 DreamTechAI). Full commercial rights granted with attribution. NeurIPS 2025 paper `arXiv:2505.17412`. Git dependencies (`torchsparse`, `utils3d`) carry their own licenses; preserve attribution if vendored.
 
 ### 2. Tencent Hunyuan3D-2.1 & Hunyuan3D-2 (`Hunyuan3D-2.1/`, `hunyuan3d-2/`)
 - **License**: Tencent Hunyuan Community License Agreement
