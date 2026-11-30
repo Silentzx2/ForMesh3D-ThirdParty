@@ -358,7 +358,9 @@ class HunyuanPaintPipeline(StableDiffusionPipeline):
                 cached_condition['camera_info_ref'] = torch.cat(
                     (cached_condition['camera_info_ref'], cached_condition['camera_info_ref']))
 
-        prompt_embeds = self.unet.learned_text_clip_gen.repeat(num_images_per_prompt, 1, 1)
+        # The unet may be CPU-offloaded, so its buffer lives on CPU; move it to the
+        # execution device or the CFG concat in denoise mixes cpu and cuda tensors.
+        prompt_embeds = self.unet.learned_text_clip_gen.repeat(num_images_per_prompt, 1, 1).to(device)
         negative_prompt_embeds = torch.zeros_like(prompt_embeds)
 
         latents: torch.Tensor = self.denoise(

@@ -14,7 +14,6 @@
 
 import os
 import cv2
-import bpy
 import math
 import numpy as np
 from io import StringIO
@@ -265,7 +264,12 @@ def convert_obj_to_glb(
     merge_vertices: bool = False,
 ) -> bool:
     """Convert OBJ file to GLB format using Blender."""
+    global bpy
     try:
+        # Lazy import: a bpy wheel built against a different embree fails at import
+        # time (undefined symbol: rtcIsSYCLDeviceSupported) and must not block the
+        # paint pipeline; callers already fall back to trimesh for GLB export.
+        import bpy
         _setup_blender_scene()
         _clear_scene_objects()
 
