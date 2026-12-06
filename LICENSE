@@ -21,6 +21,7 @@ This document details the licensing terms, upstream repositories, copyright hold
 | `UniRig/` | UniRig | Unified Skeleton & Skinning | VAST AI Research | [VAST-AI-Research/UniRig](https://github.com/VAST-AI-Research/UniRig) | **MIT** | Yes |
 | `TripoSG/` | TripoSG | Large Reconstruction | VAST AI Research | [VAST-AI-Research/TripoSG](https://github.com/VAST-AI-Research/TripoSG) | **Apache 2.0** | Yes |
 | `ardy/` | ARDY | Text-to-Motion AI | NVIDIA Research | [nv-tlabs/ardy](https://github.com/nv-tlabs/ardy) | **NVIDIA Non-Commercial** | **NO (Research Only)** |
+| `Hi3Dv1.0/` | Hi3D v1.0 (Sparc3D) | Image-Conditioned Geometry Refinement | Hi3D / SPARC3D Authors | [hi3d-official/Hi3Dv1.0](https://github.com/hi3d-official/Hi3Dv1.0) | **Hi3D Open License v1.0** | Conditional (<200k MAU / <$1M/mo) |
 
 ---
 
@@ -80,3 +81,8 @@ This document details the licensing terms, upstream repositories, copyright hold
 - **License**: MIT License
 - **File**: [`UniRig/LICENSE`](UniRig/LICENSE)
 - **Summary**: Permissive MIT open-source license provided by VAST AI Research. Full commercial rights granted with attribution.
+
+### 12. Hi3D v1.0 (`Hi3Dv1.0/`)
+- **License**: Hi3D Open License Agreement Version 1.0 (Copyright © 2026 OCEANO HK HOLDING LIMITED)
+- **Files**: [`Hi3Dv1.0/LICENSE`](Hi3Dv1.0/LICENSE), [`Hi3Dv1.0/NOTICE`](Hi3Dv1.0/NOTICE), [`Hi3Dv1.0/THIRD_PARTY_LICENSES.md`](Hi3Dv1.0/THIRD_PARTY_LICENSES.md)
+- **Summary**: Commercial use is permitted below **200,000 MAU** and **USD 1,000,000/month** revenue (separate license required above threshold). Commercial integrations must display **"Powered by Hi3D 1.0"** with link/URL. Includes MIT/Apache-2.0 components (TRELLIS, Pointcept, O-CNN, NVIDIA FlexiCubes); conditioning encoders (`dinov2-large` Apache-2.0, `clip-vit-large-patch14` MIT) retain their own terms.

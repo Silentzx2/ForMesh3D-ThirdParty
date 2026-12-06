@@ -25,6 +25,7 @@ The repository vendors 15 top-level model-source directories covering 17 adapter
 | `SkinTokens/` | SkinTokens | Unified Autoregressive Rigging | VAST AI Research | **MIT** | `SkinTokens/` | Compact learned skin tokens & unified autoregressive skeleton/skinning |
 | `UniRig/` | UniRig | Unified Skeleton & Skinning | VAST AI Research | **MIT** | `UniRig/` | Two-stage skeleton tree & bone-point cross-attention rigging (`patcher/unirig/`) |
 | `ardy/` | ARDY | Text-to-Motion AI | NVIDIA Research | **NVIDIA Non-Commercial** | `ardy/` | CPU-only autoregressive motion synthesis |
+| `Hi3Dv1.0/` | Hi3D v1.0 (Sparc3D) | Geometry Refinement | Hi3D / SPARC3D Authors | **Hi3D Open License v1.0** | `Hi3D/` (+ DINOv2/CLIP) | Backend-wired (`enabled: false` pending GPU validation) |
 
 For complete licensing details and commercial constraints, see [`LICENSE`](LICENSE).
 
@@ -115,7 +116,7 @@ git -C backend/thirdparty rev-parse HEAD
 ## 4. Legal & Commercial Advisory
 
 - **Open Source Models**: Models licensed under Apache 2.0 (e.g. `Taobao3D/TaoFlowForge`, `TripoSG`, `Paint3D`) and MIT (e.g. `TRELLIS`, `TRELLIS.2`, `SkinTokens`, `UniRig`) permit commercial usage subject to license notices and attribution.
-- **Community Models**: `Hunyuan3D-2.1` and `hunyuan3d-2` are subject to the Tencent Hunyuan Community License Agreement (commercial use permitted under 100M MAU).
+- **Community / Threshold Models**: `Hunyuan3D-2.1` and `hunyuan3d-2` are subject to the Tencent Hunyuan Community License Agreement (commercial use permitted under 100M MAU). `Hi3Dv1.0` is licensed under the Hi3D Open License Agreement v1.0 (commercial use permitted under 200k MAU and USD 1M/month revenue; requires **"Powered by Hi3D 1.0"** display in commercial products).
 - **Non-Commercial / Research Models**: `Pixal3D` (CC BY-NC-SA 4.0) and `ardy` (NVIDIA Source Code License) are strictly restricted to non-commercial research. Commercial deployment or monetized SaaS hosting requires explicit permission from upstream rights holders.
 - **Weights & Checkpoints**: Checkpoint terms are managed independently by model authors on Hugging Face and ModelScope. Inspect individual model card terms before deployment.
 
