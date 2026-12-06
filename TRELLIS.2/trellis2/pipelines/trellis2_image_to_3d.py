@@ -10,6 +10,11 @@ from ..modules import image_feature_extractor
 from ..representations import Mesh, MeshWithVoxel
 
 
+def _require_finite(tensor: torch.Tensor, stage: str) -> None:
+    if not torch.isfinite(tensor).all().item():
+        raise RuntimeError(f"TRELLIS.2 {stage} contains NaN or Inf; aborting before mesh extraction.")
+
+
 class Trellis2ImageTo3DPipeline(Pipeline):
     """
     Pipeline for inferring Trellis2 image-to-3D models.
@@ -129,6 +134,8 @@ class Trellis2ImageTo3DPipeline(Pipeline):
         Preprocess the input image.
         """
         # if has alpha channel, use it directly; otherwise, remove background
+        if input.mode in ('RGBA', 'LA') or (input.mode == 'P' and 'transparency' in getattr(input, 'info', {})):
+            input = input.convert('RGBA')
         has_alpha = False
         if input.mode == 'RGBA':
             alpha = np.array(input)[:, :, 3]
@@ -149,16 +156,21 @@ class Trellis2ImageTo3DPipeline(Pipeline):
                 self.rembg_model.cpu()
         output_np = np.array(output)
         alpha = output_np[:, :, 3]
-        bbox = np.argwhere(alpha > 0.8 * 255)
-        bbox = np.min(bbox[:, 1]), np.min(bbox[:, 0]), np.max(bbox[:, 1]), np.max(bbox[:, 0])
-        center = (bbox[0] + bbox[2]) / 2, (bbox[1] + bbox[3]) / 2
-        size = max(bbox[2] - bbox[0], bbox[3] - bbox[1])
-        size = int(size * 1)
-        bbox = center[0] - size // 2, center[1] - size // 2, center[0] + size // 2, center[1] + size // 2
-        output = output.crop(bbox)  # type: ignore
-        output = np.array(output).astype(np.float32) / 255
-        output = output[:, :, :3] * output[:, :, 3:4]
-        output = Image.fromarray((output * 255).astype(np.uint8))
+        bbox_coords = np.argwhere(alpha > 0.8 * 255)
+        if bbox_coords.shape[0] == 0:
+            bbox_coords = np.argwhere(alpha > 0.1 * 255)
+        if bbox_coords.shape[0] > 0:
+            bbox = np.min(bbox_coords[:, 1]), np.min(bbox_coords[:, 0]), np.max(bbox_coords[:, 1]), np.max(bbox_coords[:, 0])
+            center = (bbox[0] + bbox[2]) / 2, (bbox[1] + bbox[3]) / 2
+            size = max(bbox[2] - bbox[0], bbox[3] - bbox[1])
+            size = max(int(size * 1.05), 1)
+            bbox = center[0] - size // 2, center[1] - size // 2, center[0] + size // 2, center[1] + size // 2
+            output = output.crop(bbox)  # type: ignore
+            output = np.array(output).astype(np.float32) / 255
+            output = output[:, :, :3] * output[:, :, 3:4]
+            output = Image.fromarray((output * 255).astype(np.uint8))
+        else:
+            output = input.convert('RGB')
         return output
         
     def get_cond(self, image: Union[torch.Tensor, list[Image.Image]], resolution: int, include_neg_cond: bool = True) -> dict:
@@ -205,7 +217,7 @@ class Trellis2ImageTo3DPipeline(Pipeline):
         flow_model = self.models['sparse_structure_flow_model']
         reso = flow_model.resolution
         in_channels = flow_model.in_channels
-        noise = torch.randn(num_samples, in_channels, reso, reso, reso).to(self.device)
+        noise = torch.randn(num_samples, in_channels, reso, reso, reso, dtype=getattr(flow_model, 'dtype', torch.float32), device=self.device)
         sampler_params = {**self.sparse_structure_sampler_params, **sampler_params}
         if self.low_vram:
             flow_model.to(self.device)
@@ -224,13 +236,32 @@ class Trellis2ImageTo3DPipeline(Pipeline):
         decoder = self.models['sparse_structure_decoder']
         if self.low_vram:
             decoder.to(self.device)
-        decoded = decoder(z_s)>0
+        decoder_dtype = next(decoder.parameters()).dtype
+        raw = decoder(z_s.to(decoder_dtype))
         if self.low_vram:
             decoder.cpu()
-        if resolution != decoded.shape[2]:
-            ratio = decoded.shape[2] // resolution
-            decoded = torch.nn.functional.max_pool3d(decoded.float(), ratio, ratio, 0) > 0.5
-        coords = torch.argwhere(decoded)[:, [0, 2, 3, 4]].int()
+        _require_finite(raw, "sparse-structure decoder logits")
+
+        if resolution != raw.shape[2]:
+            ratio = raw.shape[2] // resolution
+            pooled = torch.nn.functional.max_pool3d(raw.float(), ratio, ratio, 0)
+        else:
+            pooled = raw.float()
+
+        coords = torch.argwhere(pooled > 0)[:, [0, 2, 3, 4]].int()
+
+        if coords.shape[0] == 0:
+            flat = pooled.flatten()
+            k = max(64, min(int(0.01 * flat.numel()), 4096))
+            threshold = flat.topk(k).values.min()
+            coords = torch.argwhere(pooled >= threshold)[:, [0, 2, 3, 4]].int()
+            print(f"[TRELLIS.2] Warning: zero-logit threshold produced no occupied voxels (max_logit={pooled.max().item():.4f}). Falling back to top {coords.shape[0]} voxels (threshold={threshold.item():.4f}).")
+            if coords.shape[0] == 0:
+                max_logit = float(pooled.max().item()) if pooled.numel() > 0 else -100.0
+                raise RuntimeError(
+                    f"TRELLIS.2 sparse-structure decoding produced no occupied voxels (max_logit={max_logit:.4f}). "
+                    "Image foreground could not be resolved."
+                )
 
         return coords
 
@@ -251,7 +282,7 @@ class Trellis2ImageTo3DPipeline(Pipeline):
         """
         # Sample structured latent
         noise = SparseTensor(
-            feats=torch.randn(coords.shape[0], flow_model.in_channels).to(self.device),
+            feats=torch.randn(coords.shape[0], flow_model.in_channels, dtype=getattr(flow_model, 'dtype', torch.float32), device=self.device),
             coords=coords,
         )
         sampler_params = {**self.shape_slat_sampler_params, **sampler_params}
@@ -271,6 +302,7 @@ class Trellis2ImageTo3DPipeline(Pipeline):
         std = torch.tensor(self.shape_slat_normalization['std'])[None].to(slat.device)
         mean = torch.tensor(self.shape_slat_normalization['mean'])[None].to(slat.device)
         slat = slat * std + mean
+        _require_finite(slat.feats, "shape SLat")
         
         return slat
     
@@ -296,7 +328,7 @@ class Trellis2ImageTo3DPipeline(Pipeline):
         """
         # LR
         noise = SparseTensor(
-            feats=torch.randn(coords.shape[0], flow_model_lr.in_channels).to(self.device),
+            feats=torch.randn(coords.shape[0], flow_model_lr.in_channels, dtype=getattr(flow_model_lr, 'dtype', torch.float32), device=self.device),
             coords=coords,
         )
         sampler_params = {**self.shape_slat_sampler_params, **sampler_params}
@@ -315,6 +347,7 @@ class Trellis2ImageTo3DPipeline(Pipeline):
         std = torch.tensor(self.shape_slat_normalization['std'])[None].to(slat.device)
         mean = torch.tensor(self.shape_slat_normalization['mean'])[None].to(slat.device)
         slat = slat * std + mean
+        _require_finite(slat.feats, "low-resolution cascade shape SLat")
         
         # Upsample
         if self.low_vram:
@@ -332,6 +365,8 @@ class Trellis2ImageTo3DPipeline(Pipeline):
             ], dim=1)
             coords = quant_coords.unique(dim=0)
             num_tokens = coords.shape[0]
+            if num_tokens == 0:
+                raise RuntimeError("TRELLIS.2 shape-SLat upsampling produced no high-resolution coordinates.")
             if num_tokens < max_num_tokens or hr_resolution == 1024:
                 if hr_resolution != resolution:
                     print(f"Due to the limited number of tokens, the resolution is reduced to {hr_resolution}.")
@@ -340,7 +375,7 @@ class Trellis2ImageTo3DPipeline(Pipeline):
         
         # Sample structured latent
         noise = SparseTensor(
-            feats=torch.randn(coords.shape[0], flow_model.in_channels).to(self.device),
+            feats=torch.randn(coords.shape[0], flow_model.in_channels, dtype=getattr(flow_model, 'dtype', torch.float32), device=self.device),
             coords=coords,
         )
         sampler_params = {**self.shape_slat_sampler_params, **sampler_params}
@@ -360,6 +395,7 @@ class Trellis2ImageTo3DPipeline(Pipeline):
         std = torch.tensor(self.shape_slat_normalization['std'])[None].to(slat.device)
         mean = torch.tensor(self.shape_slat_normalization['mean'])[None].to(slat.device)
         slat = slat * std + mean
+        _require_finite(slat.feats, "high-resolution cascade shape SLat")
         
         return slat, hr_resolution
 
@@ -378,14 +414,21 @@ class Trellis2ImageTo3DPipeline(Pipeline):
             List[Mesh]: The decoded meshes.
             List[SparseTensor]: The decoded substructures.
         """
-        self.models['shape_slat_decoder'].set_resolution(resolution)
+        decoder = self.models['shape_slat_decoder']
+        decoder.set_resolution(resolution)
         if self.low_vram:
-            self.models['shape_slat_decoder'].to(self.device)
-            self.models['shape_slat_decoder'].low_vram = True
-        ret = self.models['shape_slat_decoder'](slat, return_subs=True)
+            decoder.to(self.device)
+            decoder.low_vram = True
+        try:
+            decoder_dtype = next(decoder.parameters()).dtype
+            if slat.feats.dtype != decoder_dtype:
+                slat = slat.replace(feats=slat.feats.to(decoder_dtype))
+        except (StopIteration, AttributeError):
+            pass
+        ret = decoder(slat, return_subs=True)
         if self.low_vram:
-            self.models['shape_slat_decoder'].cpu()
-            self.models['shape_slat_decoder'].low_vram = False
+            decoder.cpu()
+            decoder.low_vram = False
         return ret
     
     def sample_tex_slat(
@@ -498,6 +541,7 @@ class Trellis2ImageTo3DPipeline(Pipeline):
         return_latent: bool = False,
         pipeline_type: Optional[str] = None,
         max_num_tokens: int = 49152,
+        generate_texture: bool = True,
     ) -> List[MeshWithVoxel]:
         """
         Run the pipeline.
@@ -513,23 +557,28 @@ class Trellis2ImageTo3DPipeline(Pipeline):
             return_latent (bool): Whether to return the latent codes.
             pipeline_type (str): The type of the pipeline. Options: '512', '1024', '1024_cascade', '1536_cascade'.
             max_num_tokens (int): The maximum number of tokens to use.
+            generate_texture (bool): Whether to sample and decode textures (disable for raw mesh).
         """
         # Check pipeline type
         pipeline_type = pipeline_type or self.default_pipeline_type
         if pipeline_type == '512':
             assert 'shape_slat_flow_model_512' in self.models, "No 512 resolution shape SLat flow model found."
-            assert 'tex_slat_flow_model_512' in self.models, "No 512 resolution texture SLat flow model found."
+            if generate_texture:
+                assert 'tex_slat_flow_model_512' in self.models, "No 512 resolution texture SLat flow model found."
         elif pipeline_type == '1024':
             assert 'shape_slat_flow_model_1024' in self.models, "No 1024 resolution shape SLat flow model found."
-            assert 'tex_slat_flow_model_1024' in self.models, "No 1024 resolution texture SLat flow model found."
+            if generate_texture:
+                assert 'tex_slat_flow_model_1024' in self.models, "No 1024 resolution texture SLat flow model found."
         elif pipeline_type == '1024_cascade':
             assert 'shape_slat_flow_model_512' in self.models, "No 512 resolution shape SLat flow model found."
             assert 'shape_slat_flow_model_1024' in self.models, "No 1024 resolution shape SLat flow model found."
-            assert 'tex_slat_flow_model_1024' in self.models, "No 1024 resolution texture SLat flow model found."
+            if generate_texture:
+                assert 'tex_slat_flow_model_1024' in self.models, "No 1024 resolution texture SLat flow model found."
         elif pipeline_type == '1536_cascade':
             assert 'shape_slat_flow_model_512' in self.models, "No 512 resolution shape SLat flow model found."
             assert 'shape_slat_flow_model_1024' in self.models, "No 1024 resolution shape SLat flow model found."
-            assert 'tex_slat_flow_model_1024' in self.models, "No 1024 resolution texture SLat flow model found."
+            if generate_texture:
+                assert 'tex_slat_flow_model_1024' in self.models, "No 1024 resolution texture SLat flow model found."
         else:
             raise ValueError(f"Invalid pipeline type: {pipeline_type}")
         
@@ -551,7 +600,7 @@ class Trellis2ImageTo3DPipeline(Pipeline):
             tex_slat = self.sample_tex_slat(
                 cond_512, self.models['tex_slat_flow_model_512'],
                 shape_slat, tex_slat_sampler_params
-            )
+            ) if generate_texture else None
             res = 512
         elif pipeline_type == '1024':
             shape_slat = self.sample_shape_slat(
@@ -561,7 +610,7 @@ class Trellis2ImageTo3DPipeline(Pipeline):
             tex_slat = self.sample_tex_slat(
                 cond_1024, self.models['tex_slat_flow_model_1024'],
                 shape_slat, tex_slat_sampler_params
-            )
+            ) if generate_texture else None
             res = 1024
         elif pipeline_type == '1024_cascade':
             shape_slat, res = self.sample_shape_slat_cascade(
@@ -574,7 +623,7 @@ class Trellis2ImageTo3DPipeline(Pipeline):
             tex_slat = self.sample_tex_slat(
                 cond_1024, self.models['tex_slat_flow_model_1024'],
                 shape_slat, tex_slat_sampler_params
-            )
+            ) if generate_texture else None
         elif pipeline_type == '1536_cascade':
             shape_slat, res = self.sample_shape_slat_cascade(
                 cond_512, cond_1024,
@@ -586,9 +635,15 @@ class Trellis2ImageTo3DPipeline(Pipeline):
             tex_slat = self.sample_tex_slat(
                 cond_1024, self.models['tex_slat_flow_model_1024'],
                 shape_slat, tex_slat_sampler_params
-            )
+            ) if generate_texture else None
         torch.cuda.empty_cache()
-        out_mesh = self.decode_latent(shape_slat, tex_slat, res)
+        if generate_texture:
+            out_mesh = self.decode_latent(shape_slat, tex_slat, res)
+        else:
+            meshes, _ = self.decode_shape_slat(shape_slat, res)
+            for m in meshes:
+                m.fill_holes()
+            out_mesh = meshes
         if return_latent:
             return out_mesh, (shape_slat, tex_slat, res)
         else:
