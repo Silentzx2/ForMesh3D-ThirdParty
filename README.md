@@ -1,3 +1,6 @@
+> [!WARNING]
+> **ForMesh3D-specific source snapshot:** The files in this repository have been collected, modified, patched, and/or adapted for integration with ForMesh3D. They are not guaranteed to work as standalone upstream checkouts. Do not assume that the original upstream installation instructions, dependency versions, entry points, configurations, or runtime behavior will work unchanged. Use the ForMesh3D adapters, configuration, and integration workflow as the source of truth. For standalone upstream usage, re-clone the original project from its official repository and follow its upstream documentation.
+
 # ForMesh3D Third-Party Model Sources
 
 This repository is the upstream source-code collection vendored as a Git submodule for [ForMesh3D](https://github.com/Silentzx2/ForMesh3D) at `backend/thirdparty/`. It maintains pinned source snapshots of state-of-the-art open research 3D generative, reconstruction, texture, retopology, and motion models.
